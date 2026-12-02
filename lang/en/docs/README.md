@@ -15,7 +15,6 @@ Pattern: osat-fluent--archetype-5--self-contained-binary-v0-1-1
 
 - [commit-and-versioning-workflow-v0-2-2](guides/commit-and-versioning-workflow-v0-2-2.md)
 - [commit-and-versioning-workflow-v0-3-0](guides/devops/commit-and-versioning-workflow-v0-3-0.md)
-- [file-fairy-usage-v0-1-1](guides/file-fairy/file-fairy-usage-v0-1-1.md)
 - [osat-fluent-rclone-tool-commit-and-versioning-workflow](guides/osat-fluent-rclone-tool-commit-and-versioning-workflow.md)
 - [rclone-home-directory-backup-v0.1.1](guides/rclone/rclone-home-directory-backup-v0.1.1.md)
 - [rclone-home-directory-backup-v0.1.2](guides/rclone/rclone-home-directory-backup-v0.1.2.md)

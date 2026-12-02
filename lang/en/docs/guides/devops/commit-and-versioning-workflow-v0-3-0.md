@@ -172,7 +172,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
-- Shared zone received from sat-doc-automa via file-fairy: the release-ceremony scripts, the devops guides, the markdown and AI-collaboration automa, the license blocks, and the CLAUDE.md signpost block. Synced inventory in .file-fairy-state.yaml.
+- Shared resources originally received from sat-doc-automa include the release-ceremony scripts, DevOps guides, Markdown and AI-collaboration automa, license blocks, and the CLAUDE.md signpost block. These resources are now maintained directly within the repository.
 ```
 
 ### Cut the release
