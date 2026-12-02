@@ -27,7 +27,7 @@ This repository's own management directories are named `rclone-tool`, not `rclon
 | Solaris | amd64 |
 | Windows | amd64, arm64, 386 |
 
-Any unlisted `(OS, architecture)` combination fails with an explicit message directing to `ROADMAP.md`.
+Any unlisted `(OS, architecture)` combination fails with an explicit message directing to [ROADMAP.md](ROADMAP.md).
 
 ## Install
 
@@ -107,4 +107,9 @@ Installed version and archive directories are excluded from git by `.gitignore`,
 
 ## Languages
 
-- [English](docs/en/README.md)
+- [English](lang/en/docs/README.md)
+
+## Repository documentation
+
+- [Changelog](CHANGELOG.md)
+- [Roadmap](ROADMAP.md)
