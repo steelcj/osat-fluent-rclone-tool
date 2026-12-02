@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 #
 # source
-#   project: sat-doc-automa
-#   path: cut-release.py
+#   path: scripts/cut-release.py
 #
 """
 cut-release.py, cut a release: bump VERSION, roll CHANGELOG.md's
@@ -13,7 +12,7 @@ This script owns the release ceremony only. Version arithmetic stays in
 bump-version.py, which this script calls rather than reimplements, so
 there is exactly one place that computes "what's the next version."
 
-Document versions under en/docs/ are independent of the repository
+Document versions under lang/en/docs/ are independent of the repository
 version, per CONTRIBUTORS.md, and are never touched here. The only
 content this script writes is mechanical: renaming CHANGELOG.md's
 `## [Unreleased]` heading into a dated `## [X.Y.Z] - YYYY-MM-DD` heading
@@ -21,11 +20,14 @@ and leaving a fresh empty Unreleased section above it, per Keep a
 Changelog. The entries themselves, what actually changed, are written by
 hand as work happens; this script never composes changelog prose.
 
+It lives in the repository's scripts/ directory, beside bump-version.py,
+and works on the repository root above it, whatever the current directory.
+
 Usage:
-    cut-release.py patch      0.1.0 -> 0.1.1
-    cut-release.py minor      0.1.1 -> 0.2.0
-    cut-release.py major      0.2.0 -> 1.0.0
-    cut-release.py 0.3.2      set an explicit version
+    scripts/cut-release.py patch      0.1.0 -> 0.1.1
+    scripts/cut-release.py minor      0.1.1 -> 0.2.0
+    scripts/cut-release.py major      0.2.0 -> 1.0.0
+    scripts/cut-release.py 0.3.2      set an explicit version
 
 Sequence: guard (VERSION clean, Unreleased section has content) -> bump
 (via bump-version.py) -> roll Unreleased into a dated version section in
@@ -47,14 +49,15 @@ import sys
 from datetime import date
 from pathlib import Path
 
-_HERE = Path(__file__).resolve().parent
+_HERE = Path(__file__).resolve().parent   # the scripts/ directory
+_ROOT = _HERE.parent                       # the repository root
 
 # ── Repository configuration ────────────────────────────────────────────────
 # The only section that differs between repositories using this pattern.
 
 BUMP_SCRIPT = _HERE / "bump-version.py"
-VERSION_FILE = _HERE / "VERSION"
-CHANGELOG_FILE = _HERE / "CHANGELOG.md"
+VERSION_FILE = _ROOT / "VERSION"
+CHANGELOG_FILE = _ROOT / "CHANGELOG.md"
 
 UNRELEASED_HEADING = "## [Unreleased]"
 VERSION_HEADING_RE = re.compile(r"^## \[", re.MULTILINE)
@@ -69,7 +72,7 @@ def fail(msg: str) -> None:
 
 def git(*args: str, capture: bool = True) -> str:
     result = subprocess.run(
-        ["git", *args], cwd=_HERE,
+        ["git", *args], cwd=_ROOT,
         capture_output=capture, text=True,
     )
     if result.returncode != 0:
@@ -87,7 +90,7 @@ def read_version() -> str:
 
 def dirty_paths(paths: list) -> str:
     return git("status", "--porcelain", "--",
-               *(str(f.relative_to(_HERE)) for f in paths))
+               *(str(f.relative_to(_ROOT)) for f in paths))
 
 
 def unreleased_body() -> str:
@@ -95,7 +98,7 @@ def unreleased_body() -> str:
     start = text.find(UNRELEASED_HEADING)
     if start == -1:
         fail(f"No '{UNRELEASED_HEADING}' section in "
-             f"{CHANGELOG_FILE.relative_to(_HERE)}")
+             f"{CHANGELOG_FILE.relative_to(_ROOT)}")
     body_start = start + len(UNRELEASED_HEADING)
     m = VERSION_HEADING_RE.search(text, body_start)
     body_end = m.start() if m else len(text)
@@ -115,7 +118,7 @@ def refuse_if_version_dirty() -> None:
 def refuse_if_nothing_to_release() -> None:
     if not unreleased_body().strip():
         fail(f"'{UNRELEASED_HEADING}' in "
-             f"{CHANGELOG_FILE.relative_to(_HERE)} is empty. "
+             f"{CHANGELOG_FILE.relative_to(_ROOT)} is empty. "
              "Add entries there by hand as work happens, before cutting "
              "a release.")
 
@@ -137,7 +140,7 @@ def roll_unreleased_into(new: str) -> None:
     text = CHANGELOG_FILE.read_text(encoding="utf-8")
     if text.count(UNRELEASED_HEADING) != 1:
         fail(f"Expected exactly one '{UNRELEASED_HEADING}' in "
-             f"{CHANGELOG_FILE.relative_to(_HERE)}")
+             f"{CHANGELOG_FILE.relative_to(_ROOT)}")
     today = date.today().isoformat()
     dated_heading = f"## [{new}] - {today}"
     rolled = text.replace(
@@ -146,7 +149,7 @@ def roll_unreleased_into(new: str) -> None:
         1,
     )
     CHANGELOG_FILE.write_text(rolled, encoding="utf-8")
-    print(f"{CHANGELOG_FILE.relative_to(_HERE)}: [Unreleased] -> {dated_heading}")
+    print(f"{CHANGELOG_FILE.relative_to(_ROOT)}: [Unreleased] -> {dated_heading}")
 
 
 # ── Ceremony ─────────────────────────────────────────────────────────────────
@@ -164,7 +167,7 @@ def main() -> int:
     current = read_version()
     result = subprocess.run(
         [sys.executable, str(BUMP_SCRIPT), bump_arg],
-        cwd=_HERE, capture_output=True, text=True,
+        cwd=_ROOT, capture_output=True, text=True,
     )
     if result.returncode != 0:
         sys.stderr.write(result.stderr)
@@ -175,8 +178,8 @@ def main() -> int:
     refuse_if_tagged(new)
     roll_unreleased_into(new)
 
-    git("add", "--", str(VERSION_FILE.relative_to(_HERE)),
-        str(CHANGELOG_FILE.relative_to(_HERE)))
+    git("add", "--", str(VERSION_FILE.relative_to(_ROOT)),
+        str(CHANGELOG_FILE.relative_to(_ROOT)))
     git("commit", "-m", f"release {new}", capture=False)
 
     head_version = git("show", "HEAD:VERSION").strip()

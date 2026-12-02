@@ -7,6 +7,13 @@ N` file and the git tags. Dates are ISO 8601.
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-02
+
+* mograted misc scripts in root to scripts-misc in development directory (out of this repo)
+* Consolidated uc-repo cut and publish release scrips, files and guide
+* Tested backup to external drive using manual guide en/docs/guides/rclone/rclone-home-directory-backup-v0.1.2.md
+* Consolidated all content into en/docs
+
 ## [0.2.0] - 2026-08-03
 
 ### Added

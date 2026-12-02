@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 #
 # source
-#   project: sat-doc-automa
-#   path: publish-release.py
+#   path: scripts/publish-release.py
 #
 """
 publish-release.py, publish a cut release: build a byte-stable tarball
@@ -12,8 +11,7 @@ checksum file, and publish the artifacts through a provider backend.
 This script owns the publishing ceremony only. Cutting stays in
 cut-release.py (bump, changelog roll, commit, tag), and pushing stays a
 human act over whatever transport the maintainer trusts; this script
-runs strictly after both, per
-decision--publish-release-shared-script-with-provider-interface.
+runs strictly after both.
 
 Connectivity is two layers. Transport (git push, tags) is provider
 agnostic and this script uses it only for preflight, `git ls-remote` to
@@ -26,23 +24,26 @@ a small backend seam:
     publish(tag, files)  create the release, attach the artifacts
     release_url(tag)     where consumers will find them
 
-The seam obeys gold--interfaces-stay-honest-to-the-narrowest-backend:
-a release IS files at stable locations plus SHA256SUMS plus an optional
-signature, because that is all the narrowest backend (a plain
-directory) can express. Anything richer a provider offers is carried
+The seam stays honest to the narrowest backend: a release IS files
+at stable locations plus SHA256SUMS plus an optional signature,
+because that is all the narrowest backend (a plain directory) can
+express. Anything richer a provider offers is carried
 inside that provider's backend or not at all.
 
 Backends: `gh` (GitHub, auto-detected from the origin URL) and `dir`
 (a local directory, the narrowest backend, selected explicitly with
 --backend dir --target DIR; also the offline test fixture).
 
+It lives in the repository's scripts/ directory and works on the
+repository root above it, whatever the current directory.
+
 Usage:
-    publish-release.py                    publish VERSION's tag via the
+    scripts/publish-release.py            publish VERSION's tag via the
                                           detected backend
-    publish-release.py --dry-run          everything except publish
-    publish-release.py --backend dir --target DIR
-    publish-release.py --no-sign          skip GPG even if available
-    publish-release.py --sign             require GPG, fail if absent
+    scripts/publish-release.py --dry-run  everything except publish
+    scripts/publish-release.py --backend dir --target DIR
+    scripts/publish-release.py --no-sign  skip GPG even if available
+    scripts/publish-release.py --sign     require GPG, fail if absent
 
 Sequence: guard (tag exists locally, tag:VERSION matches) -> transport
 preflight (tag on remote via ls-remote) -> backend detect and preflight
@@ -71,14 +72,15 @@ import subprocess
 import sys
 from pathlib import Path
 
-_HERE = Path(__file__).resolve().parent
+_HERE = Path(__file__).resolve().parent   # the scripts/ directory
+_ROOT = _HERE.parent                       # the repository root
 
 # ── Repository configuration ────────────────────────────────────────────────
 # The only section that differs between repositories using this pattern.
 
-VERSION_FILE = _HERE / "VERSION"
-CHANGELOG_FILE = _HERE / "CHANGELOG.md"
-DIST_DIR = _HERE / "dist"
+VERSION_FILE = _ROOT / "VERSION"
+CHANGELOG_FILE = _ROOT / "CHANGELOG.md"
+DIST_DIR = _ROOT / "dist"
 REMOTE = "origin"
 
 
@@ -95,7 +97,7 @@ def fail(msg: str) -> None:
 
 def run(*args: str, capture: bool = True, check: bool = True) -> str:
     result = subprocess.run(
-        list(args), cwd=_HERE,
+        list(args), cwd=_ROOT,
         capture_output=capture, text=True,
     )
     if check and result.returncode != 0:
@@ -120,7 +122,7 @@ def read_version() -> str:
 def refuse_unless_tagged(tag: str, version: str) -> None:
     if not git("tag", "--list", tag).strip():
         fail(f"Tag {tag} does not exist. Cut the release first:\n"
-             f"    cut-release.py {version}")
+             f"    scripts/cut-release.py {version}")
     tag_version = git("show", f"{tag}:VERSION").strip()
     if tag_version != version:
         fail(f"{tag}:VERSION is {tag_version!r} but VERSION is "
@@ -153,9 +155,8 @@ def repo_name(url: str) -> str:
 # because the narrowest backend is a directory.
 
 class GhBackend:
-    """GitHub, through the gh CLI, per
-    decision--gh-cli-for-release-asset-publishing. Authentication is
-    gh's own; this script never touches a token."""
+    """GitHub, through the gh CLI. Authentication is gh's own; this
+    script never touches a token."""
 
     name = "gh"
 
@@ -168,12 +169,12 @@ class GhBackend:
             fail("gh not found. Install the GitHub CLI (official "
                  "packages exist for macOS, Windows, and Linux) and "
                  "authenticate once with: gh auth login")
-        auth = subprocess.run(["gh", "auth", "status"], cwd=_HERE,
+        auth = subprocess.run(["gh", "auth", "status"], cwd=_ROOT,
                               capture_output=True, text=True)
         if auth.returncode != 0:
             fail("gh is not authenticated. Authenticate once with: "
                  "gh auth login")
-        view = subprocess.run(["gh", "release", "view", tag], cwd=_HERE,
+        view = subprocess.run(["gh", "release", "view", tag], cwd=_ROOT,
                               capture_output=True, text=True)
         if view.returncode == 0:
             fail(f"A release for {tag} already exists. Releases are "
@@ -194,7 +195,7 @@ class GhBackend:
             args += ["--notes-file", str(notes_file)]
         else:
             args += ["--notes", ""]
-        result = subprocess.run(args, cwd=_HERE, capture_output=True,
+        result = subprocess.run(args, cwd=_ROOT, capture_output=True,
                                 text=True)
         if result.returncode != 0:
             fail("gh release create failed:\n  "
@@ -210,9 +211,7 @@ class GhBackend:
 
 class DirBackend:
     """A plain directory: the narrowest backend, and therefore the one
-    that defines what a release is. Also the offline test fixture. The
-    SSH-to-controlled-host extension recorded in the decision record is
-    this backend with a remote destination."""
+    that defines what a release is. Also the offline test fixture."""
 
     name = "dir"
 
@@ -256,7 +255,7 @@ def build_tarball(tag: str, repo: str, version: str) -> bytes:
     result = subprocess.run(
         ["git", "archive", "--format=tar",
          f"--prefix={repo}-{version}/", tag],
-        cwd=_HERE, capture_output=True,
+        cwd=_ROOT, capture_output=True,
     )
     if result.returncode != 0:
         fail("git archive failed:\n  " + result.stderr.decode().strip())
@@ -287,35 +286,63 @@ def changelog_section(version: str) -> str:
     return text[body_start: nxt if nxt != -1 else len(text)].strip() + "\n"
 
 
+def usable_signing_key() -> str:
+    """The fingerprint of the first secret key gpg can sign with, or "".
+
+    A secret key can be listed and still be unusable: expired, revoked,
+    disabled, without a signing capability, or a stub whose secret part
+    is elsewhere (a smartcard, another machine). Each secret key's
+    "sec" line in --with-colons output carries its validity (field 2),
+    its usable capabilities (field 12, an upper-case "S" means it can
+    sign, through itself or a subkey) and a stub marker (field 15, "#").
+    """
+    keys = subprocess.run(
+        ["gpg", "--list-secret-keys", "--with-colons"],
+        capture_output=True, text=True)
+    if keys.returncode != 0:
+        return ""
+    lines = [line.split(":") for line in keys.stdout.splitlines()]
+    for i, fields in enumerate(lines):
+        if fields[0] != "sec" or len(fields) < 15:
+            continue
+        validity, capabilities, token = fields[1], fields[11], fields[14]
+        if validity in ("e", "r", "d", "i") or "S" not in capabilities \
+                or token == "#":
+            continue
+        for following in lines[i + 1:]:
+            if following[0] == "fpr":
+                return following[9]
+            if following[0] == "sec":
+                break
+    return ""
+
+
 def maybe_sign(sums_path: Path, mode: str) -> Path:
-    """Detached armored signature of SHA256SUMS. Per the ROADMAP rule,
-    absence of gpg (or of a secret key) must not block publishing;
-    --sign makes absence an error, --no-sign skips entirely."""
+    """Detached armored signature of SHA256SUMS. Absence of gpg (or of
+    a usable secret key) must not block publishing; --sign makes
+    absence an error, --no-sign skips entirely. The key is
+    chosen explicitly, so an unusable default key cannot fail the
+    signature after a usable one was found."""
     if mode == "never":
         return None
-    have_gpg = shutil.which("gpg") is not None
-    have_key = False
-    if have_gpg:
-        keys = subprocess.run(
-            ["gpg", "--list-secret-keys", "--with-colons"],
-            capture_output=True, text=True)
-        have_key = keys.returncode == 0 and "sec:" in keys.stdout
-    if not (have_gpg and have_key):
+    key = usable_signing_key() if shutil.which("gpg") else ""
+    if not key:
         if mode == "require":
             fail("--sign given but no usable gpg secret key is "
-                 "available.")
-        log("gpg or a secret key is unavailable; publishing unsigned "
-            "(allowed, never blocking).")
+                 "available (none that is unexpired, unrevoked, able to "
+                 "sign and present on this machine).")
+        log("gpg or a usable secret key is unavailable; publishing "
+            "unsigned (allowed, never blocking).")
         return None
     sig = sums_path.with_suffix(sums_path.suffix + ".asc")
     sig.unlink(missing_ok=True)
     result = subprocess.run(
         ["gpg", "--batch", "--yes", "--armor", "--detach-sign",
-         "--output", str(sig), str(sums_path)],
+         "--local-user", key, "--output", str(sig), str(sums_path)],
         capture_output=True, text=True)
     if result.returncode != 0:
         fail("gpg signing failed:\n  " + result.stderr.strip())
-    log(f"signed: {sig.name}")
+    log(f"signed: {sig.name}, with key {key[-16:]}")
     return sig
 
 
@@ -323,7 +350,7 @@ def maybe_sign(sums_path: Path, mode: str) -> Path:
 
 def main() -> int:
     parser = argparse.ArgumentParser(
-        prog="publish-release.py",
+        prog="scripts/publish-release.py",
         description="Publish an already-cut, already-pushed release "
                     "through a provider backend.")
     parser.add_argument("--dry-run", action="store_true",

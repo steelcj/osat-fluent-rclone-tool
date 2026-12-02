@@ -1,24 +1,31 @@
 #!/usr/bin/env python3
-# bump-version.py
+#
+# source
+#   path: scripts/bump-version.py
+#
 """
 bump-version.py, bump this repository's version.
 
-Updates the VERSION file in this script's own directory. Nothing else.
+Updates the VERSION file at the repository root, the directory above this
+script's scripts/ directory. Nothing else.
 Document version lines and changelogs are a separate concern, updated by
 hand as part of each document's own version bump, so that this script
 stays a single-purpose tool that cannot half-update a repository.
 
 Usage:
-    bump-version.py patch          0.1.0 -> 0.1.1
-    bump-version.py minor          0.1.1 -> 0.2.0
-    bump-version.py major          0.2.0 -> 1.0.0
-    bump-version.py 0.3.2          set an explicit version
+    scripts/bump-version.py patch      0.1.0 -> 0.1.1
+    scripts/bump-version.py minor      0.1.1 -> 0.2.0
+    scripts/bump-version.py major      0.2.0 -> 1.0.0
+    scripts/bump-version.py 0.3.2      set an explicit version
 """
 import re
 import sys
 from pathlib import Path
 
-VERSION_FILE = Path(__file__).resolve().parent / "VERSION"
+_HERE = Path(__file__).resolve().parent   # the scripts/ directory
+_ROOT = _HERE.parent                       # the repository root
+
+VERSION_FILE = _ROOT / "VERSION"
 
 
 def fail(msg: str) -> None:
