@@ -7,6 +7,10 @@ N` file and the git tags. Dates are ISO 8601.
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-02
+
+### cut and publish v0.2.2
+
 ### Changed
 
 - Migrated English documentation to [lang/en/docs](lang/en/docs/README.md) and updated internal navigation.
