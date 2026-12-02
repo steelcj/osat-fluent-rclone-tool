@@ -24,3 +24,9 @@ The manager applies an owner-only ACL restriction on Windows via `icacls`, on a 
 ## FreeBSD / NetBSD arm64
 
 No `freebsd-arm64` or `netbsd-arm64` asset exists in rclone releases as of v1.74.3. If rclone adds these, map `('FreeBSD', 'aarch64')` and `('NetBSD', 'aarch64')` accordingly.
+
+## Repository documentation
+
+- [Repository README](README.md)
+- [English documentation](lang/en/docs/README.md)
+- [Changelog](CHANGELOG.md)
