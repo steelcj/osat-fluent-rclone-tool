@@ -53,13 +53,15 @@ git status
 git pull
 ```
 
-Close Brave, Typora, mail clients and anything else writing under your home. Stop Incus instances whose storage lives in your home. Start `claude` in its default permission mode, not auto-accept, and paste the prompt below.
+Close Brave, Typora, mail clients and anything else writing under your home. Stop Incus instances whose storage lives in your home. Start `claude` in its default permission mode, not auto-accept, add your uc-wisdom checkout with `/add-dir` (for example `/add-dir ../uc-wisdom`), and paste the prompt below.
 
 ## Prompt
 
 Copy everything below this line into the session.
 
 > Work in this repository on a new branch, `feat/first-verified-backup`. Read `CLAUDE.md` and the rules it points to before writing anything. Run every command as `initial`. Never use sudo.
+>
+> uc-wisdom is added to this session as a read-only reference. Read `lang/en/docs/technical/the-unix-way.md`, `make-it-work-make-it-right-make-it-fast.md` and `do-one-thing-well.md` there before Phase 2, and design the scripts by them: one job per script, policy in configuration and mechanism in scripts, make it work before making it right, and no optimizing without a measurement. Never write to uc-wisdom.
 
 ### Goal
 
