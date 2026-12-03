@@ -7,6 +7,8 @@ N` file and the git tags. Dates are ISO 8601.
 
 ## [Unreleased]
 
+* New configuration proposal
+
 ## [0.2.2] - 2026-12-02
 
 ### cut and publish v0.2.2
