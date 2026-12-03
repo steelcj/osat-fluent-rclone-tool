@@ -13,7 +13,9 @@ Read this before starting any work.
 
 ## Style guides
 
-- Style guides are defined in `lang/en/docs/guides/style-guides/`.
+- Style guides are defined in the uc-wisdom repository, under `lang/en/docs/technical/markdown/guides/` (https://github.com/steelcj/uc-wisdom). Add your uc-wisdom checkout to the session with `/add-dir` before writing documents, and treat it as read-only.
+- `style-guide--versioned-documents-in-unrendered-markdown` governs structure, filenames, frontmatter and closing sections. The register guides, such as `style-guide--technical-documentation-for-technologists`, govern voice and audience.
+- If uc-wisdom is not available in the session, stop and ask before writing a document.
 - Every document names its governing guide on the `Style Guide:` line in its version block.
 - Follow the guide the document names. When editing, the document's declared guide wins.
 - When creating a new document, ask which register applies, technical or plain language, and record the choice on the `Style Guide:` line.

@@ -15,7 +15,6 @@ dc:rights: >
   Copyright 2026 Christopher Steel.
   SPDX-License-Identifier: GPL-3.0-or-later
 sat:uuid: ""
-sat:version_at_creation: ""
 sat:migration_status: pre-sat
 sat:changelog:
   - version: "0.2.0"
@@ -24,7 +23,8 @@ sat:changelog:
     notes: >
       Compliance pass against the technical and versioned-documents style
       guides now in uc-wisdom: full frontmatter, version suffix in the
-      filename, Abstract, Decisions section, License and Changelog. The
+      filename, Abstract, Decisions section, License and Changelog, with
+      sat:version_at_creation omitted. The
       prompt now points the session at the style guides in uc-wisdom.
   - version: "0.1.0"
     date: "2026-12-03"
@@ -197,5 +197,5 @@ This document, *Kickoff: First Verified Backup and Restore*, by **Christopher St
 
 | Version | Status | Notes |
 |---------|--------|-------|
-| 0.2.0 | Draft | Compliance pass against the technical and versioned-documents style guides in uc-wisdom: full frontmatter, version suffix in the filename, Abstract, Decisions section, License and Changelog; the prompt now points the session at those guides and asks for section-by-section review of what it writes |
+| 0.2.0 | Draft | Compliance pass against the technical and versioned-documents style guides in uc-wisdom: full frontmatter, version suffix in the filename, Abstract, Decisions section, License and Changelog, with `sat:version_at_creation` omitted; the prompt now points the session at those guides and asks for section-by-section review of what it writes |
 | 0.1.0 | Draft | Initial draft |
