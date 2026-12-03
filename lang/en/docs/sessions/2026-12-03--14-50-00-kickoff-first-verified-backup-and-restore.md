@@ -10,6 +10,10 @@ dc:contributor: "Claude Opus 5.5 (Anthropic)"
 
 # Kickoff: First Verified Backup and Restore
 
+Version: 0.1.0
+Status: Draft
+Style Guide: style-guide--technical-documentation-for-technologists-v0.2.0
+
 ## Where things stand
 
 The goal is a backup of `/home/initial` that has been checked and test-restored, so that space can be reclaimed on flow for more Incus VMs. Nothing may be deleted from the source until that is true.
@@ -119,7 +123,7 @@ List the largest directories under `/home/initial` and the Incus storage locatio
 
 ### Phase 8: Record
 
-Write a session record in `lang/en/docs/sessions/`, update `osat-rclone-implementation-status` to a new version with the evidence from this session, and add `CHANGELOG.md` entries under `[Unreleased]`. Follow the markdown automa. Commit on the branch, and do not push until I say so.
+Write a session record in `lang/en/docs/sessions/`, update `osat-rclone-implementation-status` to a new version with the evidence from this session, and add `CHANGELOG.md` entries under `[Unreleased]`. Follow the markdown automa, and give every new or revised document the line `Style Guide: style-guide--technical-documentation-for-technologists-v0.2.0` in its version block. Commit on the branch, and do not push until I say so.
 
 ### Out of scope
 
