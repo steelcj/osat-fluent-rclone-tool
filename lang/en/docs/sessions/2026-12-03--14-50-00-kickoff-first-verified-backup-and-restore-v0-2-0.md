@@ -1,18 +1,46 @@
 ---
-title: "Kickoff: First Verified Backup and Restore"
-description: The draft Claude Code kickoff prompt for getting one verified, restorable backup of /home/initial on LENNY, with scripts that take the disk as a parameter so a second external drive needs no new code, and a reviewed list of what can be removed to make room for Incus VMs.
-version: 0.1.0
-status: draft
-date: 2026-12-03
-language: en-CA
+dc:title: "Kickoff: First Verified Backup and Restore"
+dcterms:version: "0.2.0"
+dc:creator: "Christopher Steel"
 dc:contributor: "Claude Opus 5.5 (Anthropic)"
+dc:description: "Claude Code kickoff prompt for one verified, restorable backup of /home/initial on LENNY, using scripts that take the disk as a parameter, and a reviewed list of what can be removed to make room for Incus VMs."
+dcterms:created: "2026-12-03"
+dcterms:modified: "2026-12-03"
+dc:format: "text/markdown"
+dc:language: "en"
+sat:language_bcp47: "en-CA"
+dc:identifier: "2026-12-03--14-50-00-kickoff-first-verified-backup-and-restore"
+dcterms:rightsHolder: "Christopher Steel"
+dc:rights: >
+  Copyright 2026 Christopher Steel.
+  SPDX-License-Identifier: GPL-3.0-or-later
+sat:uuid: ""
+sat:version_at_creation: ""
+sat:migration_status: pre-sat
+sat:changelog:
+  - version: "0.2.0"
+    date: "2026-12-03"
+    author: "Christopher Steel"
+    notes: >
+      Compliance pass against the technical and versioned-documents style
+      guides now in uc-wisdom: full frontmatter, version suffix in the
+      filename, Abstract, Decisions section, License and Changelog. The
+      prompt now points the session at the style guides in uc-wisdom.
+  - version: "0.1.0"
+    date: "2026-12-03"
+    author: "Christopher Steel"
+    notes: "Initial draft."
 ---
 
 # Kickoff: First Verified Backup and Restore
 
 Version: 0.1.0
 Status: Draft
-Style Guide: style-guide--technical-documentation-for-technologists-v0.2.0
+Style Guide: style-guide--technical-documentation-for-technologists-v0-5-0
+
+## Abstract
+
+This is the kickoff prompt for a Claude Code session on flow that takes the home directory backup from a repaired but unverified state to one verified, test-restored backup on LENNY. It records where the work stands, the decisions that shape the session, the steps to take before starting, and the prompt itself, which runs in eight phases with a stop for review after each. Deleting source data stays with the operator.
 
 ## Where things stand
 
@@ -42,6 +70,32 @@ The record so far is in `lang/en/docs/`, chiefly `osat-rclone-implementation-sta
 - A live home is not a snapshot. Browsers, mail, editors, databases, Incus instances and VMs with images under `/home/initial` must be stopped for the runs that count.
 - A second external drive will follow. Back up from the source to each disk independently, never from LENNY to the second disk, so one disk's faults cannot spread to the other.
 - Backup encryption is deferred, as recorded in `CHANGELOG.md`. LENNY holds keys and credentials in clear text, so it stays disconnected and secured between runs.
+
+## Decisions
+
+### Keep metadata and correct directory modes with a mapper
+
+We decided to keep `--metadata` and pass every request through `osat-metadata-mapper-v0.1.0.py`, which adds owner-write to directory modes only. Native metadata preservation fails on read-only source directories, because the destination directory becomes read-only before its contents are written. We tested `--no-update-dir-modtime` as a native workaround and rejected it, since the copy and check still failed. We tested a metadata-free copy and rejected it, since executable files arrived at 0600 instead of 0755. The cost of the mapper is that restored directories come back owner-writable, so a 0555 directory restores as 0755 until the mode manifest replay is validated.
+
+### Back up from the source to each disk independently
+
+We decided that each external disk receives its own copy from `/home/initial`, verified on its own. Copying LENNY to a second disk would be faster to set up, but any fault on LENNY, whether a silent content error, a bad permission or an incomplete run, would be carried to the second copy. Independent runs keep the two copies from failing in the same way.
+
+### Name the disk in configuration, not in the scripts
+
+We decided that each script takes a disk name and reads its mount point, UUID and filesystem type from `~/.config/osat-backup/disks/<name>.env`. The alternative, one copy of each script per disk, duplicates the safety checks and lets them drift apart. Keeping the disk in data follows the Rule of Representation and the Rule of Separation in *The Unix Way*, and the second disk then needs a new file rather than new code.
+
+### Use copy with a version directory, not sync
+
+We kept `rclone copy` with `--backup-dir`. A `sync` would make `current/` an exact mirror, which also means that deleting a file at the source deletes its only backup on the next run, the opposite of what is needed while space is being reclaimed. With `copy`, removed source files stay in `current/` and replaced files move to `versions/<stamp>/`.
+
+### Run the work in Claude Code on flow, in ask-first mode
+
+We decided to run the session in Claude Code on flow rather than in a cloud chat, because every remaining step needs LENNY, the logs and the live home directory. We considered auto-accept mode and rejected it, since a backup and deletion workflow has steps that cannot be undone. Read-only commands run freely, and anything that writes to LENNY needs approval.
+
+### Defer encryption
+
+We decided to defer backup encryption, as recorded in `CHANGELOG.md`, so that a working, verified backup and restore come first. Until it lands, LENNY holds keys and credentials in clear text and stays disconnected and secured between runs.
 
 ## Before starting the session
 
@@ -125,7 +179,7 @@ List the largest directories under `/home/initial` and the Incus storage locatio
 
 ### Phase 8: Record
 
-Write a session record in `lang/en/docs/sessions/`, update `osat-rclone-implementation-status` to a new version with the evidence from this session, and add `CHANGELOG.md` entries under `[Unreleased]`. Follow the markdown automa, and give every new or revised document the line `Style Guide: style-guide--technical-documentation-for-technologists-v0.2.0` in its version block. Commit on the branch, and do not push until I say so.
+Write a session record in `lang/en/docs/sessions/`, update `osat-rclone-implementation-status` to a new version with the evidence from this session, and add `CHANGELOG.md` entries under `[Unreleased]`. Before writing, read the style guides in uc-wisdom under `lang/en/docs/technical/markdown/guides/`, chiefly `style-guide--versioned-documents-in-unrendered-markdown-v0-5-0.md` for structure, filenames, frontmatter and closing sections, and `style-guide--technical-documentation-for-technologists-v0-5-0.md` for register and decisions, along with the markdown automa in this repository. Give every new or revised document `Style Guide: style-guide--technical-documentation-for-technologists-v0-5-0`. Draft the session record and the status update, then take me through them one section at a time before committing. Commit on the branch, and do not push until I say so.
 
 ### Out of scope
 
@@ -134,3 +188,14 @@ Backup encryption, setting up the second disk, the Go mapper benchmark, scheduli
 ### Done when
 
 The whole-home check passes with every difference explained, the Phase 6 restores match, the Phase 7 report is in front of me, and the session record is committed.
+
+## License
+
+This document, *Kickoff: First Verified Backup and Restore*, by **Christopher Steel**, with AI assistance from **Claude Opus 5.5 (Anthropic)**, is licensed under the [GNU General Public License v3.0 or later](https://www.gnu.org/licenses/gpl-3.0.html).
+
+## Changelog
+
+| Version | Status | Notes |
+|---------|--------|-------|
+| 0.2.0 | Draft | Compliance pass against the technical and versioned-documents style guides in uc-wisdom: full frontmatter, version suffix in the filename, Abstract, Decisions section, License and Changelog; the prompt now points the session at those guides and asks for section-by-section review of what it writes |
+| 0.1.0 | Draft | Initial draft |

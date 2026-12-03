@@ -9,7 +9,7 @@ N` file and the git tags. Dates are ISO 8601.
 
 ### Added
 
-- Claude Code kickoff prompt for a first verified backup and restore of the home directory on LENNY, with per-disk scripts ready for a second external drive: [lang/en/docs/sessions/2026-12-03--14-50-00-kickoff-first-verified-backup-and-restore.md](lang/en/docs/sessions/2026-12-03--14-50-00-kickoff-first-verified-backup-and-restore.md)
+- Claude Code kickoff prompt for a first verified backup and restore of the home directory on LENNY, with per-disk scripts ready for a second external drive: [lang/en/docs/sessions/2026-12-03--14-50-00-kickoff-first-verified-backup-and-restore-v0-2-0.md](lang/en/docs/sessions/2026-12-03--14-50-00-kickoff-first-verified-backup-and-restore-v0-2-0.md)
 
 ### Deferred
 
