@@ -1,0 +1,95 @@
+#!/usr/bin/env bash
+# osat-backup: copy the home directory to <disk>/home-backups/<user>/current.
+#
+# Usage: osat-backup <disk> [--run]
+#
+# Without --run this is an rclone dry run, which writes nothing to the disk.
+# With --run, objects replaced or deleted in current are moved to
+# versions/<stamp>, and the run is logged to logs/<stamp>-copy.log.
+# On success the run stamp is printed on stdout.
+#
+# Policy lives in ${XDG_CONFIG_HOME:-~/.config}/osat-backup/disks/<disk>.env,
+# which sets DISK, EXPECTED_UUID and FSTYPE. OSAT_SOURCE and OSAT_ROOT
+# override the source directory and the backup root, relative to DISK, for
+# tests.
+set -euo pipefail
+umask 077
+PROG=osat-backup
+
+die() { printf '%s: %s\n' "$PROG" "$*" >&2; exit 1; }
+usage() { printf 'Usage: %s <disk> [--run]\n' "$PROG" >&2; exit 2; }
+
+[[ $# -ge 1 && $# -le 2 ]] || usage
+NAME=$1
+MODE=${2:---dry-run}
+case $MODE in --dry-run | --run) ;; *) usage ;; esac
+
+# --- Disk guard: identical in osat-backup, osat-verify and osat-restore. ---
+[[ $(id -u) != 0 ]] || die 'run as an ordinary user, not root'
+[[ $NAME =~ ^[a-z0-9][a-z0-9-]*$ ]] || die "invalid disk name: $NAME"
+ENV_FILE=${XDG_CONFIG_HOME:-$HOME/.config}/osat-backup/disks/$NAME.env
+[[ -f $ENV_FILE && -O $ENV_FILE ]] || die "missing, or not owned by you: $ENV_FILE"
+[[ -z $(find "$ENV_FILE" -perm /022) ]] || die "writable by group or others: $ENV_FILE"
+DISK='' EXPECTED_UUID='' FSTYPE=''
+line_re='^(DISK|EXPECTED_UUID|FSTYPE)="?([^"]*)"?$'
+while IFS= read -r line || [[ -n $line ]]; do
+    [[ $line =~ ^[[:space:]]*(#|$) ]] && continue
+    [[ $line =~ $line_re ]] || die "unexpected line in $ENV_FILE: $line"
+    printf -v "${BASH_REMATCH[1]}" '%s' "${BASH_REMATCH[2]}"
+done < "$ENV_FILE"
+[[ $DISK == /* && -n $EXPECTED_UUID && $FSTYPE == ext4 ]] ||
+    die "$ENV_FILE must set an absolute DISK, EXPECTED_UUID and FSTYPE=ext4"
+mountpoint -q -- "$DISK" || die "not a mount point: $DISK"
+[[ $(findmnt -n -M "$DISK" -o UUID) == "$EXPECTED_UUID" ]] || die "unexpected filesystem UUID at $DISK"
+[[ $(findmnt -n -M "$DISK" -o FSTYPE) == "$FSTYPE" ]] || die "unexpected filesystem type at $DISK"
+cd -- "$DISK" # Pin the mounted filesystem as the working directory.
+DISK_REAL=$(pwd -P)
+exec 9> "${XDG_RUNTIME_DIR:?}/osat-backup-$NAME.lock"
+flock -n 9 || die "another osat command holds the lock for $NAME"
+SOURCE=${OSAT_SOURCE:-$HOME}
+ROOT=${OSAT_ROOT:-home-backups/$(id -un)}
+[[ $SOURCE == /* && -d $SOURCE ]] || die "source must be an absolute directory: $SOURCE"
+[[ -n $ROOT && $ROOT != /* && /$ROOT/ != */../* && /$ROOT/ != */./* ]] ||
+    die "backup root must be a plain path relative to $DISK: $ROOT"
+# Refuse a backup root that leaves the disk through a symlink or a nested mount.
+contained() {
+    local p=$1 want
+    while [[ ! -e $p && ! -L $p ]]; do p=$(dirname -- "$p"); done
+    want=$DISK_REAL
+    [[ $p == . ]] || want=$DISK_REAL/$p
+    [[ $(realpath -e -- "$p") == "$want" ]] || die "$DISK/$p resolves elsewhere"
+    [[ $(findmnt -n -o TARGET -T "$p") == "$DISK" ]] || die "$DISK/$p is not on the $NAME filesystem"
+}
+contained "$ROOT"
+RCLONE=${RCLONE:-$HOME/.local/bin/rclone}
+[[ -x $RCLONE ]] || die "rclone not executable: $RCLONE"
+# --- End of disk guard. ---
+
+MAPPER=$(dirname -- "$(realpath -e -- "${BASH_SOURCE[0]}")")/osat-metadata-mapper.py
+[[ -x $MAPPER ]] || die "metadata mapper not executable: $MAPPER"
+
+STAMP=$(date -u +%Y%m%dT%H%M%S%NZ)
+FLAGS=(
+    --metadata --metadata-mapper "$MAPPER"
+    --links --one-file-system --create-empty-src-dirs
+    --backup-dir "$ROOT/versions/$STAMP"
+    # A retry would reuse versions/$STAMP and overwrite the versions saved by
+    # the failed attempt, as on 2 December. Fail instead; the next run gets a
+    # fresh stamp.
+    --retries 1
+)
+
+if [[ $MODE == --dry-run ]]; then
+    "$RCLONE" copy "$SOURCE" "$ROOT/current" "${FLAGS[@]}" --dry-run --log-level NOTICE
+    exit
+fi
+
+mkdir -p -- "$ROOT/current" "$ROOT/versions" "$ROOT/logs"
+contained "$ROOT/current"
+contained "$ROOT/versions"
+contained "$ROOT/logs"
+LOG=$ROOT/logs/$STAMP-copy.log
+printf '%s: run %s, logging to %s\n' "$PROG" "$STAMP" "$DISK/$LOG" >&2
+"$RCLONE" copy "$SOURCE" "$ROOT/current" "${FLAGS[@]}" \
+    --stats 60s --log-level INFO --log-file "$LOG"
+printf '%s\n' "$STAMP"

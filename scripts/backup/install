@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# install: copy the osat backup commands to ~/.local/bin and any disk
+# policy files that are not there yet to ~/.config/osat-backup/disks.
+#
+# Usage: scripts/backup/install
+#
+# Existing disk files are never overwritten; a differing one is reported.
+# Other files in ~/.local/bin, such as backup-home.sh, are left alone.
+set -euo pipefail
+umask 077
+HERE=$(dirname -- "$(realpath -e -- "${BASH_SOURCE[0]}")")
+BIN=$HOME/.local/bin
+CONF=${XDG_CONFIG_HOME:-$HOME/.config}/osat-backup/disks
+[[ $(id -u) != 0 ]] || { echo 'install: run as an ordinary user, not root' >&2; exit 1; }
+
+install -d -m 0700 -- "$BIN" "$CONF"
+for cmd in osat-backup osat-verify osat-restore osat-metadata-mapper.py; do
+    install -m 0700 -- "$HERE/$cmd" "$BIN/$cmd"
+    printf 'installed %s\n' "$BIN/$cmd"
+done
+for env in "$HERE"/disks/*.env; do
+    target=$CONF/$(basename -- "$env")
+    if [[ ! -e $target ]]; then
+        install -m 0600 -- "$env" "$target"
+        printf 'installed %s\n' "$target"
+    elif ! cmp -s -- "$env" "$target"; then
+        printf 'kept %s, which differs from %s\n' "$target" "$env" >&2
+    fi
+done

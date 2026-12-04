@@ -1,0 +1,148 @@
+#!/usr/bin/env bash
+# test-osat-backup: exercise osat-backup, osat-verify and osat-restore against
+# a throwaway source of synthetic files, backed up to
+# <disk>:osat-tests/kickoff-<stamp>/ on the named disk.
+#
+# Usage: scripts/backup/test-osat-backup <disk>
+#
+# The cases follow lang/en/docs/osat-rclone-config-test-v0.1.0.sh: a 0555
+# directory, private and executable files, a symlink, an empty directory
+# and an overwritten file. The synthetic source and the staging directories
+# are under ${TMPDIR:-/tmp}. Nothing under the test root on the disk is
+# deleted afterwards.
+set -uo pipefail
+umask 077
+[[ $# -eq 1 ]] || { echo 'Usage: test-osat-backup <disk>' >&2; exit 2; }
+NAME=$1
+HERE=$(dirname -- "$(realpath -e -- "${BASH_SOURCE[0]}")")
+REAL_ENV=$HERE/disks/$NAME.env
+[[ -f $REAL_ENV ]] || { echo "no disk file: $REAL_ENV" >&2; exit 2; }
+
+STAMP=$(date -u +%Y%m%dT%H%M%SZ)
+LAB=$(mktemp -d "${TMPDIR:-/tmp}/osat-backup-test.XXXXXXXX")
+exec > >(tee "$LAB/results.log") 2>&1
+printf 'Lab and results: %s\n' "$LAB"
+
+# A private config home holding the real disk file and three bad ones.
+export XDG_CONFIG_HOME=$LAB/config
+DISKS=$XDG_CONFIG_HOME/osat-backup/disks
+mkdir -p "$DISKS"
+cp "$REAL_ENV" "$DISKS/$NAME.env"
+DISK=$(sed -n 's/^DISK="\{0,1\}\([^"]*\)"\{0,1\}$/\1/p' "$REAL_ENV")
+sed 's/^EXPECTED_UUID=.*/EXPECTED_UUID=00000000-0000-0000-0000-000000000000/' "$REAL_ENV" > "$DISKS/bad-uuid.env"
+sed 's/^FSTYPE=.*/FSTYPE=vfat/' "$REAL_ENV" > "$DISKS/bad-fstype.env"
+mkdir "$LAB/not-mounted"
+sed "s|^DISK=.*|DISK=$LAB/not-mounted|" "$REAL_ENV" > "$DISKS/not-mounted.env"
+
+# The synthetic source.
+SRC=$LAB/source
+mkdir -p "$SRC/readonly" "$SRC/empty"
+printf 'Original content\n' > "$SRC/readonly/test.txt"
+printf 'Synthetic private data\n' > "$SRC/private-key"
+printf '#!/bin/sh\nexit 0\n' > "$SRC/executable"
+chmod 600 "$SRC/private-key"
+chmod 755 "$SRC/executable"
+ln -s readonly/test.txt "$SRC/link"
+chmod 555 "$SRC/readonly"
+
+export OSAT_SOURCE=$SRC
+export OSAT_ROOT=osat-tests/kickoff-$STAMP
+export PATH=$HERE:$PATH
+TEST_ROOT=$DISK/$OSAT_ROOT
+printf 'Test root on disk: %s\n' "$TEST_ROOT"
+
+PASS=0 FAIL=0
+expect() { # expect <ok|fail> <label> <command...>
+    local want=$1 label=$2 status=0
+    shift 2
+    "$@" > "$LAB/last.out" 2> "$LAB/last.err" || status=$?
+    if [[ ($want == ok && $status -eq 0) || ($want == fail && $status -ne 0) ]]; then
+        PASS=$((PASS + 1)); printf 'PASS  %-50s exit %s\n' "$label" "$status"
+    else
+        FAIL=$((FAIL + 1)); printf 'FAIL  %-50s exit %s\n' "$label" "$status"
+        sed 's/^/      /' "$LAB/last.err" | tail -n 5
+    fi
+}
+mode_is() { [[ $(stat -c %a "$1") == "$2" ]]; }
+
+echo '--- Refusals'
+expect fail 'unknown disk name' osat-backup nosuchdisk
+expect fail 'disk name with a slash' osat-backup ../lenny
+expect fail 'wrong UUID refuses --run' osat-backup bad-uuid --run
+expect fail 'wrong filesystem type refuses --run' osat-backup bad-fstype --run
+expect fail 'unmounted disk refuses --run' osat-backup not-mounted --run
+expect fail 'backup root with .. refuses' env OSAT_ROOT=osat-tests/../x osat-backup "$NAME" --run
+expect fail 'unknown option' osat-backup "$NAME" --force
+expect fail 'restore --from outside the backup' osat-restore "$NAME" --from ../current
+
+echo '--- Dry run writes nothing'
+expect ok 'dry run' osat-backup "$NAME"
+expect ok 'dry run left no test root' test ! -e "$TEST_ROOT"
+
+echo '--- First backup'
+expect ok 'backup --run' osat-backup "$NAME" --run
+expect ok 'current/readonly is 0755 (mapper added u+w)' mode_is "$TEST_ROOT/current/readonly" 755
+expect ok 'current/private-key is 0600' mode_is "$TEST_ROOT/current/private-key" 600
+expect ok 'current/executable is 0755' mode_is "$TEST_ROOT/current/executable" 755
+expect ok 'current/link is a symlink' test -L "$TEST_ROOT/current/link"
+expect ok 'current/link target' test "$(readlink "$TEST_ROOT/current/link")" = readonly/test.txt
+expect ok 'current/empty exists' test -d "$TEST_ROOT/current/empty"
+expect ok 'backup root logs/ is 0700' mode_is "$TEST_ROOT/logs" 700
+expect ok 'one copy log written' test "$(find "$TEST_ROOT/logs" -name '*-copy.log' | wc -l)" = 1
+
+echo '--- Verify'
+expect ok 'verify whole source' osat-verify "$NAME"
+expect ok 'verify --size-only' osat-verify "$NAME" --size-only
+expect ok 'verify directory subpath' osat-verify "$NAME" readonly
+expect ok 'verify file subpath' osat-verify "$NAME" private-key
+expect fail 'verify subpath with ..' osat-verify "$NAME" ../etc
+expect fail 'verify symlink subpath refuses' osat-verify "$NAME" link
+
+echo '--- Overwrite a file in the 0555 directory'
+chmod u+w "$SRC/readonly"
+printf 'Modified content for version two\n' > "$SRC/readonly/test.txt"
+printf 'New content\n' > "$SRC/readonly/new.txt"
+chmod 600 "$SRC/readonly/new.txt"
+chmod 555 "$SRC/readonly"
+expect fail 'verify detects the change' osat-verify "$NAME"
+grep -E '^[*+-] ' "$LAB/last.out" | sed 's/^/      /'
+sleep 1
+if STAMP2=$(osat-backup "$NAME" --run 2> "$LAB/run2.err"); then
+    PASS=$((PASS + 1)); echo "PASS  second backup --run (stamp $STAMP2)"
+else
+    FAIL=$((FAIL + 1)); echo 'FAIL  second backup --run'; cat "$LAB/run2.err"
+fi
+expect ok 'verify after second backup' osat-verify "$NAME"
+expect ok 'versions/<stamp> holds the original' cmp "$TEST_ROOT/versions/$STAMP2/readonly/test.txt" <(printf 'Original content\n')
+expect ok 'current holds the new content' cmp "$TEST_ROOT/current/readonly/test.txt" "$SRC/readonly/test.txt"
+expect ok 'new 0600 file kept 0600' mode_is "$TEST_ROOT/current/readonly/new.txt" 600
+
+echo '--- Lock'
+flock "${XDG_RUNTIME_DIR:?}/osat-backup-$NAME.lock" sleep 5 &
+HOLDER=$!
+sleep 1
+expect fail 'verify refuses while the lock is held' osat-verify "$NAME"
+wait "$HOLDER" # A bare wait would also wait for the tee above, forever.
+
+echo '--- Restore'
+expect ok 'restore current' osat-restore "$NAME"
+STAGE=$(tail -n 1 "$LAB/last.out")
+expect ok 'staging root is 0700' mode_is "$STAGE" 700
+expect ok 'staging root is under TMPDIR' test "${STAGE#"${TMPDIR:-/tmp}"/}" != "$STAGE"
+( cd "$SRC" && find . -printf '%m %y %P\n' | sort -k3 ) > "$LAB/source.modes"
+( cd "$STAGE" && find . -printf '%m %y %P\n' | sort -k3 ) > "$LAB/restore.modes"
+echo '      Mode differences, source (<) and restore (>):'
+diff "$LAB/source.modes" "$LAB/restore.modes" | grep '^[<>]' | sed 's/^/      /'
+expect ok 'only readonly/ differs in mode (555 -> 755)' test "$(diff "$LAB/source.modes" "$LAB/restore.modes" | grep -c '^[<>]')" = 2
+expect ok 'restored symlink target' test "$(readlink "$STAGE/link")" = readonly/test.txt
+expect ok 'restore directory subpath' osat-restore "$NAME" readonly
+STAGE=$(tail -n 1 "$LAB/last.out")
+expect ok 'subpath restored under its relative path' cmp "$STAGE/readonly/new.txt" "$SRC/readonly/new.txt"
+expect ok 'restore file from versions/<stamp>' osat-restore "$NAME" --from "versions/$STAMP2" readonly/test.txt
+STAGE=$(tail -n 1 "$LAB/last.out")
+expect ok 'versioned file has the original content' cmp "$STAGE/readonly/test.txt" <(printf 'Original content\n')
+expect fail 'restore symlink subpath refuses' osat-restore "$NAME" link
+expect fail 'restore missing subpath refuses' osat-restore "$NAME" no-such-file
+
+printf '\n%s passed, %s failed. Results: %s/results.log\n' "$PASS" "$FAIL" "$LAB"
+[[ $FAIL -eq 0 ]]
