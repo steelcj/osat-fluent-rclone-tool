@@ -1,11 +1,11 @@
 ---
 dc:title: "Kickoff: First Verified Backup and Restore"
-dcterms:version: "0.2.0"
+dcterms:version: "0.2.1"
 dc:creator: "Christopher Steel"
 dc:contributor: "Claude Opus 5.5 (Anthropic)"
 dc:description: "Claude Code kickoff prompt for one verified, restorable backup of /home/initial on LENNY, using scripts that take the disk as a parameter, and a reviewed list of what can be removed to make room for Incus VMs."
 dcterms:created: "2026-12-03"
-dcterms:modified: "2026-12-03"
+dcterms:modified: "2026-12-04"
 dc:format: "text/markdown"
 dc:language: "en"
 sat:language_bcp47: "en-CA"
@@ -17,6 +17,10 @@ dc:rights: >
 sat:uuid: ""
 sat:migration_status: pre-sat
 sat:changelog:
+  - version: "0.2.1"
+    date: "2026-12-04"
+    author: "Christopher Steel"
+    notes: "Version line under the title corrected to match the frontmatter."
   - version: "0.2.0"
     date: "2026-12-03"
     author: "Christopher Steel"
@@ -34,7 +38,7 @@ sat:changelog:
 
 # Kickoff: First Verified Backup and Restore
 
-Version: 0.1.0
+Version: 0.2.1
 Status: Draft
 Style Guide: style-guide--technical-documentation-for-technologists-v0-5-0
 
@@ -197,5 +201,6 @@ This document, *Kickoff: First Verified Backup and Restore*, by **Christopher St
 
 | Version | Status | Notes |
 |---------|--------|-------|
+| 0.2.1 | Draft | Version line under the title corrected to match the frontmatter |
 | 0.2.0 | Draft | Compliance pass against the technical and versioned-documents style guides in uc-wisdom: full frontmatter, version suffix in the filename, Abstract, Decisions section, License and Changelog, with `sat:version_at_creation` omitted; the prompt now points the session at those guides and asks for section-by-section review of what it writes |
 | 0.1.0 | Draft | Initial draft |
