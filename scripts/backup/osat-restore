@@ -1,0 +1,110 @@
+#!/usr/bin/env bash
+# osat-restore: restore current, one subpath of it, or one subpath of a
+# versions/<stamp> run into a new private staging directory, then check the
+# restored copy against the backup.
+#
+# Usage: osat-restore <disk> [--from current|versions/<stamp>] [subpath]
+#
+# The target is always a fresh directory from mktemp -d, under
+# ${TMPDIR:-/tmp}, so a restore never lands on a live path. The staging
+# directory is printed on stdout. Exit status is non-zero if the copy or
+# the check fails.
+#
+# Policy lives in ${XDG_CONFIG_HOME:-~/.config}/osat-backup/disks/<disk>.env.
+set -euo pipefail
+umask 077
+PROG=osat-restore
+
+die() { printf '%s: %s\n' "$PROG" "$*" >&2; exit 1; }
+usage() { printf 'Usage: %s <disk> [--from current|versions/<stamp>] [subpath]\n' "$PROG" >&2; exit 2; }
+
+[[ $# -ge 1 ]] || usage
+NAME=$1
+shift
+FROM=current
+SUB=''
+while [[ $# -gt 0 ]]; do
+    case $1 in
+        --from) [[ $# -ge 2 ]] || usage; FROM=$2; shift 2 ;;
+        -*) usage ;;
+        *) [[ -z $SUB ]] || usage; SUB=$1; shift ;;
+    esac
+done
+[[ $FROM =~ ^(current|versions/[0-9]{8}T[0-9]+Z)$ ]] || die "--from must be current or versions/<stamp>: $FROM"
+
+# --- Disk guard: identical in osat-backup, osat-verify and osat-restore. ---
+[[ $(id -u) != 0 ]] || die 'run as an ordinary user, not root'
+[[ $NAME =~ ^[a-z0-9][a-z0-9-]*$ ]] || die "invalid disk name: $NAME"
+ENV_FILE=${XDG_CONFIG_HOME:-$HOME/.config}/osat-backup/disks/$NAME.env
+[[ -f $ENV_FILE && -O $ENV_FILE ]] || die "missing, or not owned by you: $ENV_FILE"
+[[ -z $(find "$ENV_FILE" -perm /022) ]] || die "writable by group or others: $ENV_FILE"
+DISK='' EXPECTED_UUID='' FSTYPE=''
+line_re='^(DISK|EXPECTED_UUID|FSTYPE)="?([^"]*)"?$'
+while IFS= read -r line || [[ -n $line ]]; do
+    [[ $line =~ ^[[:space:]]*(#|$) ]] && continue
+    [[ $line =~ $line_re ]] || die "unexpected line in $ENV_FILE: $line"
+    printf -v "${BASH_REMATCH[1]}" '%s' "${BASH_REMATCH[2]}"
+done < "$ENV_FILE"
+[[ $DISK == /* && -n $EXPECTED_UUID && $FSTYPE == ext4 ]] ||
+    die "$ENV_FILE must set an absolute DISK, EXPECTED_UUID and FSTYPE=ext4"
+mountpoint -q -- "$DISK" || die "not a mount point: $DISK"
+[[ $(findmnt -n -M "$DISK" -o UUID) == "$EXPECTED_UUID" ]] || die "unexpected filesystem UUID at $DISK"
+[[ $(findmnt -n -M "$DISK" -o FSTYPE) == "$FSTYPE" ]] || die "unexpected filesystem type at $DISK"
+cd -- "$DISK" # Pin the mounted filesystem as the working directory.
+DISK_REAL=$(pwd -P)
+exec 9> "${XDG_RUNTIME_DIR:?}/osat-backup-$NAME.lock"
+flock -n 9 || die "another osat command holds the lock for $NAME"
+SOURCE=${OSAT_SOURCE:-$HOME}
+ROOT=${OSAT_ROOT:-home-backups/$(id -un)}
+[[ $SOURCE == /* && -d $SOURCE ]] || die "source must be an absolute directory: $SOURCE"
+[[ -n $ROOT && $ROOT != /* && /$ROOT/ != */../* && /$ROOT/ != */./* ]] ||
+    die "backup root must be a plain path relative to $DISK: $ROOT"
+# Refuse a backup root that leaves the disk through a symlink or a nested mount.
+contained() {
+    local p=$1 want
+    while [[ ! -e $p && ! -L $p ]]; do p=$(dirname -- "$p"); done
+    want=$DISK_REAL
+    [[ $p == . ]] || want=$DISK_REAL/$p
+    [[ $(realpath -e -- "$p") == "$want" ]] || die "$DISK/$p resolves elsewhere"
+    [[ $(findmnt -n -o TARGET -T "$p") == "$DISK" ]] || die "$DISK/$p is not on the $NAME filesystem"
+}
+contained "$ROOT"
+RCLONE=${RCLONE:-$HOME/.local/bin/rclone}
+[[ -x $RCLONE ]] || die "rclone not executable: $RCLONE"
+# --- End of disk guard. ---
+
+[[ -d $ROOT/$FROM ]] || die "no backup at $DISK/$ROOT/$FROM"
+contained "$ROOT/$FROM"
+SRC=$ROOT/$FROM
+if [[ -n $SUB ]]; then
+    [[ $SUB != /* && /$SUB/ != */../* && /$SUB/ != */./* ]] || die "subpath must be a plain relative path: $SUB"
+    SUB=${SUB%/}
+    SRC=$SRC/$SUB
+    [[ -e $SRC || -L $SRC ]] || die "not in the backup: $DISK/$SRC"
+    [[ ! -L $SRC ]] || die "subpath is a symlink; restore its parent directory instead: $SUB"
+fi
+
+STAGE=$(mktemp -d "${TMPDIR:-/tmp}/osat-restore-$NAME.XXXXXXXX")
+DEST=$STAGE
+[[ -z $SUB ]] || DEST=$STAGE/$SUB
+# rclone check needs directories: copy and check a single file within its parent.
+FILE=''
+if [[ ! -d $SRC ]]; then
+    FILE=$(basename -- "$SRC")
+    SRC=$(dirname -- "$SRC")
+    DEST=$(dirname -- "$DEST")
+fi
+
+printf '%s: restoring %s to %s\n' "$PROG" "$DISK/$SRC${FILE:+/$FILE}" "$DEST" >&2
+COPY=(copy "$SRC" "$DEST" --metadata --links --create-empty-src-dirs --log-level NOTICE)
+CHECK=(check "$SRC" "$DEST" --one-way --links --log-level NOTICE)
+if [[ -z $FILE ]]; then
+    "$RCLONE" "${COPY[@]}" || die "copy failed; partial restore left in $STAGE"
+    "$RCLONE" "${CHECK[@]}" || die "check failed; restore left in $STAGE"
+else
+    "$RCLONE" "${COPY[@]}" --files-from-raw <(printf '%s\n' "$FILE") ||
+        die "copy failed; partial restore left in $STAGE"
+    "$RCLONE" "${CHECK[@]}" --files-from-raw <(printf '%s\n' "$FILE") ||
+        die "check failed; restore left in $STAGE"
+fi
+printf '%s\n' "$STAGE"
