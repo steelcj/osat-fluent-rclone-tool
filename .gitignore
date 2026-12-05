@@ -3,7 +3,7 @@
 *.zip
 .DS_Store
 Thumbs.db
-
+resume.txt
 # Python packaging artifacts from `pip install .` / `python -m build`
 build/
 dist/
